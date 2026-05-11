@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <title>LRK Admin - Level Manager</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root { --p: #2563eb; --bg: #f1f5f9; --white: #ffffff; }
+        body { font-family: 'Poppins', sans-serif; background: var(--bg); padding: 20px; }
+        .card { background: var(--white); padding: 25px; border-radius: 15px; box-shadow: 0 10px 25px rgba(0,0,0,0.05); margin-bottom: 20px; }
+        .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; }
+        .full { grid-column: 1/-1; }
+        input, textarea, select { width: 100%; padding: 12px; border: 2px solid #e2e8f0; border-radius: 10px; box-sizing: border-box; }
+        .btn { padding: 15px; border: none; border-radius: 10px; cursor: pointer; font-weight: bold; color: white; transition: 0.3s; width: 100%; margin-top: 10px;}
+        .btn-save { background: var(--p); }
+        .level-badge { background: #e0e7ff; color: var(--p); padding: 5px 15px; border-radius: 20px; font-weight: bold; margin-bottom: 10px; display: inline-block; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { padding: 12px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+        .edit { color: #f59e0b; cursor: pointer; margin-right: 15px; }
+        .del { color: #ef4444; cursor: pointer; }
+        .level-filter { margin-bottom: 20px; padding: 10px; background: #fff; border-radius: 10px; display: flex; gap: 10px; align-items: center; }
+    </style>
+</head>
+<body>
+
+    <div class="card">
+        <h2><i class="fas fa-user-shield"></i> Admin - Level Manager</h2>
+        <div id="levelDisplay" class="level-badge">Current Level: 1</div>
+        <input type="hidden" id="editId">
+        
+        <div class="grid">
+            <div class="full"><label>Question Content</label><textarea id="qText" rows="2" placeholder="Write Question..."></textarea></div>
+            <div><label>Option A (True)</label><input type="text" id="opA"></div>
+            <div><label>Option B (False)</label><input type="text" id="opB"></div>
+            <div><label>Option C (Optional)</label><input type="text" id="opC" placeholder="Leave empty for T/F"></div>
+            <div><label>Option D (Optional)</label><input type="text" id="opD" placeholder="Leave empty for T/F"></div>
+            <div class="full"><label>Correct Answer</label>
+                <select id="ans"><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option></select>
+            </div>
+        </div>
+        <button class="btn btn-save" onclick="saveQ()" id="mainBtn">Save Question</button>
+    </div>
+
+    <div class="card">
+        <div class="level-filter">
+            <label>Filter by Level:</label>
+            <select id="filterLevel" onchange="render()"></select>
+        </div>
+        <h3>Database <span id="totalCount"></span></h3>
+        <div id="qTable"></div>
+    </div>
+
+    <script>
+        function saveQ() {
+            let qs = JSON.parse(localStorage.getItem('ccc_qs')) || [];
+            const id = document.getElementById('editId').value || Date.now().toString();
+            
+            const data = {
+                id,
+                q: document.getElementById('qText').value,
+                a: document.getElementById('opA').value,
+                b: document.getElementById('opB').value,
+                c: document.getElementById('opC').value,
+                d: document.getElementById('opD').value,
+                ans: document.getElementById('ans').value,
+                timestamp: Date.now()
+            };
+
+            const idx = qs.findIndex(x => x.id == id);
+            if(idx > -1) qs[idx] = data; else qs.push(data);
+            
+            localStorage.setItem('ccc_qs', JSON.stringify(qs));
+            reset(); render();
+        }
+
+        function render() {
+            const allQs = JSON.parse(localStorage.getItem('ccc_qs')) || [];
+            // Sort by timestamp to maintain order
+            allQs.sort((a,b) => a.timestamp - b.timestamp);
+            
+            const totalLevels = Math.ceil(allQs.length / 100) || 1;
+            updateFilter(totalLevels);
+
+            const selectedLevel = document.getElementById('filterLevel').value || 1;
+            const start = (selectedLevel - 1) * 100;
+            const levelQs = allQs.slice(start, start + 100);
+
+            document.getElementById('levelDisplay').innerText = `Current Level: ${Math.ceil((allQs.length + 1) / 100)}`;
+            document.getElementById('totalCount').innerText = `(Total: ${allQs.length})`;
+
+            let html = `<table><tr><th>ID</th><th>Question</th><th>Type</th><th>Actions</th></tr>`;
+            levelQs.forEach((x, i) => {
+                const type = (x.c || x.d) ? 'MCQ' : 'T/F';
+                html += `<tr>
+                    <td>${start + i + 1}</td>
+                    <td>${x.q.substring(0,40)}...</td>
+                    <td><small>${type}</small></td>
+                    <td>
+                        <i class="fas fa-edit edit" onclick="editQ('${x.id}')"></i>
+                        <i class="fas fa-trash del" onclick="delQ('${x.id}')"></i>
+                    </td>
+                </tr>`;
+            });
+            document.getElementById('qTable').innerHTML = html + `</table>`;
+        }
+
+        function updateFilter(levels) {
+            const filter = document.getElementById('filterLevel');
+            const current = filter.value;
+            filter.innerHTML = "";
+            for(let i=1; i<=levels; i++) {
+                filter.innerHTML += `<option value="${i}" ${current==i?'selected':''}>Level ${i}</option>`;
+            }
+        }
+
+        function editQ(id) {
+            const qs = JSON.parse(localStorage.getItem('ccc_qs'));
+            const x = qs.find(q => q.id == id);
+            document.getElementById('qText').value = x.q;
+            document.getElementById('opA').value = x.a; document.getElementById('opB').value = x.b;
+            document.getElementById('opC').value = x.c; document.getElementById('opD').value = x.d;
+            document.getElementById('ans').value = x.ans;
+            document.getElementById('editId').value = x.id;
+            document.getElementById('mainBtn').innerText = "Update Question";
+            window.scrollTo(0,0);
+        }
+
+        function delQ(id) {
+            if(confirm("Delete this question?")) {
+                let qs = JSON.parse(localStorage.getItem('ccc_qs')).filter(x => x.id != id);
+                localStorage.setItem('ccc_qs', JSON.stringify(qs));
+                render();
+            }
+        }
+
+        function reset() {
+            document.querySelectorAll('input, textarea').forEach(e => e.value = "");
+            document.getElementById('editId').value = "";
+            document.getElementById('mainBtn').innerText = "Save Question";
+        }
+        render();
+    </script>
+</body>
+</html>
